@@ -199,7 +199,7 @@ class ProcessSession:
     _reader_selectable: bool = field(default=False, repr=False)
     _pty: Any = field(default=None, repr=False)  # ptyprocess handle (use_pty=True)
     _owned_pgid: Optional[int] = field(default=None, repr=False)  # see ProcessOwnershipMixin
-    _win_job: Optional[int] = field(default=None, repr=False)  # Windows kill-on-close job HANDLE, see ProcessWindowsJobMixin
+    _win_job: Optional[int] = field(default=None, repr=False)  # Windows job HANDLE (TerminateJobObject on kill), see ProcessWindowsJobMixin
 
     def __post_init__(self):
         # A session built without an explicit owner is owned by its own task, so ownership checks compare

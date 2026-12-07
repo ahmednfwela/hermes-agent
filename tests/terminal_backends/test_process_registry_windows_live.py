@@ -176,3 +176,43 @@ class TestWindowsSpawnParity:
             f"MSYS background descendant (winpid={winpid}) survived kill_process() -- "
             "taskkill /T's ParentProcessId walk missed it (shared/claude-plugins#1042/#1052)"
         )
+
+    def test_job_outlives_its_starter_but_dies_on_deliberate_kill(self, tmp_path):
+        """Per-turn worker jobs (and gateway / persist_on_release jobs) must outlive the process that
+        started them: the next turn adopts them. A job object that kills on handle close would reap
+        them the moment the starter exits. The starter is a real child interpreter that spawns a job
+        through ProcessRegistry.spawn_local and then exits hard; the job and its MSYS background
+        descendant must still be running afterwards, and a deliberate TerminateJobObject-style kill
+        (here: taskkill by the test, standing in for the next turn's adoption + kill) cleans them up."""
+        import subprocess
+        import sys
+
+        import psutil
+
+        script = tmp_path / "starter.py"
+        script.write_text(
+            "import os, re, sys, time\n"
+            "os.environ['HERMES_HOME'] = sys.argv[1]\n"
+            "import terminal_backends.process_registry as pr\n"
+            "reg = pr.ProcessRegistry()\n"
+            "s = reg.spawn_local('sleep 600 >/dev/null 2>&1 & p=$!; printf \"WINPID:%s\\n\" \"$(cat /proc/$p/winpid)\"; sleep 300')\n"
+            "end = time.time() + 15\n"
+            "while time.time() < end and not re.search(r'WINPID:(\d+)', s.output_buffer): time.sleep(0.1)\n"
+            "m = re.search(r'WINPID:(\d+)', s.output_buffer)\n"
+            "print('PIDS', s.pid, m.group(1) if m else 0, flush=True)\n"
+            "os._exit(0)\n", encoding="utf-8")
+        out = subprocess.run(
+            [sys.executable, str(script), str(tmp_path / "hh")], capture_output=True, text=True, timeout=60,
+            cwd=os.getcwd(), env={**os.environ, "PYTHONPATH": os.getcwd()})
+        line = next((l for l in out.stdout.splitlines() if l.startswith("PIDS ")), "")
+        assert line, f"starter produced no pids: {out.stdout!r} {out.stderr[-400:]!r}"
+        job_pid, winpid = (int(x) for x in line.split()[1:])
+        assert winpid, "starter never saw the MSYS descendant"
+        try:
+            time.sleep(2)  # the kernel closed the starter's handles by now
+            assert psutil.pid_exists(job_pid), "job died with its starter (kill-on-close regression)"
+            assert psutil.pid_exists(winpid), "MSYS descendant died with its starter"
+        finally:
+            for pid in (winpid, job_pid):
+                with __import__("contextlib").suppress(Exception):
+                    psutil.Process(pid).kill()
