@@ -197,8 +197,8 @@ class TestWindowsSpawnParity:
             "reg = pr.ProcessRegistry()\n"
             "s = reg.spawn_local('sleep 600 >/dev/null 2>&1 & p=$!; printf \"WINPID:%s\\n\" \"$(cat /proc/$p/winpid)\"; sleep 300')\n"
             "end = time.time() + 15\n"
-            "while time.time() < end and not re.search(r'WINPID:(\d+)', s.output_buffer): time.sleep(0.1)\n"
-            "m = re.search(r'WINPID:(\d+)', s.output_buffer)\n"
+            "while time.time() < end and not re.search(r'WINPID:([0-9]+)', s.output_buffer): time.sleep(0.1)\n"
+            "m = re.search(r'WINPID:([0-9]+)', s.output_buffer)\n"
             "print('PIDS', s.pid, m.group(1) if m else 0, flush=True)\n"
             "os._exit(0)\n", encoding="utf-8")
         out = subprocess.run(
