@@ -124,13 +124,15 @@ class ProcessWindowsJobMixin:
     @staticmethod
     def _kill_win_job(session: Any) -> None:
         """Primary Windows tree kill: reaches MSYS descendants taskkill /T cannot see."""
-        job, session._win_job = session._win_job, None
+        job = getattr(session, "_win_job", None)  # None on every non-Windows spawn and on test doubles
         if job is not None:
+            session._win_job = None
             close_job(job, kill=True)
 
     @staticmethod
     def _release_win_job(session: Any) -> None:
         """The job's process ended on its own: free the handle without killing what it left on purpose."""
-        job, session._win_job = session._win_job, None
+        job = getattr(session, "_win_job", None)  # None on every non-Windows spawn and on test doubles
         if job is not None:
+            session._win_job = None
             close_job(job, kill=False)
