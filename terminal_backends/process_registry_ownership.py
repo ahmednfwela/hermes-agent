@@ -95,6 +95,7 @@ class ProcessOwnershipMixin:
             # _terminate_host_pid revalidates the kernel start time captured at
             # spawn before signalling: pgid == pid would only prove the pid leads a
             # group, and a reaped child can be recycled onto an unrelated leader.
+            self._kill_win_job(session)
             self._terminate_host_pid(proc.pid, session.host_start_time)
         with suppress(Exception):
             proc.wait(timeout=5)
